@@ -4,8 +4,13 @@ const { pathToFileURL } = require("url");
 
 const { INDEX } = require("./src/js/constants");
 
+// Electron/Chromium may inject switches (e.g. --allow-file-access-from-files) anywhere
+// in argv, so strip them before slicing off the executable (and app path in dev).
+const getFileArgs = (argv) =>
+  argv.filter((arg) => !arg.startsWith("--")).slice(INDEX);
+
 let windows = [];
-global.seeit = {};
+const windowFilepaths = new WeakMap();
 
 nativeTheme.themeSource = "dark";
 
@@ -19,15 +24,15 @@ app.on("second-instance", (event, argv) => {
   if (!gotSingleInstanceLock) {
     return;
   }
-  global.seeit.filepath = argv[INDEX] ?? null;
-  createWindow();
+  const files = getFileArgs(argv);
+  if (files.length > 0) {
+    files.forEach((file) => createWindow(file));
+  } else {
+    createWindow(null);
+  }
 });
 
-const createWindow = () => {
-  if (process.platform == "win32" || process.env.NODE_ENV === "development") {
-    global.seeit.filepath = process.argv[INDEX] ?? null;
-  }
-
+const createWindow = (filepath = null) => {
   let window = new BrowserWindow({
     minWidth: 128,
     minHeight: 128,
@@ -46,10 +51,20 @@ const createWindow = () => {
 
   window.loadURL(pathToFileURL(path.join(__dirname, "src/view/index.html")).href);
 
+  windowFilepaths.set(window, filepath);
   windows.push(window);
 };
 
 let opened = false;
+
+const openArgvFiles = () => {
+  const files = getFileArgs(process.argv);
+  if (files.length > 0) {
+    files.forEach((file) => createWindow(file));
+  } else {
+    createWindow(null);
+  }
+};
 
 if (process.platform == "darwin" && process.env.NODE_ENV !== "development") {
   app.on("will-finish-launching", () => {
@@ -57,20 +72,19 @@ if (process.platform == "darwin" && process.env.NODE_ENV !== "development") {
       event.preventDefault();
       opened = true;
       app.whenReady().then(() => {
-        global.seeit.filepath = path;
-        createWindow();
+        createWindow(path);
       });
     });
   });
   app.on("ready", () => {
     if (!opened && gotSingleInstanceLock) {
-      createWindow();
+      openArgvFiles();
     }
   });
 } else {
   app.on("ready", () => {
     if (gotSingleInstanceLock) {
-      createWindow();
+      openArgvFiles();
     }
   });
 }
@@ -97,7 +111,7 @@ ipcMain.on(`remote`, (event, arg) => {
 
   switch (command) {
     case "filepath":
-      event.returnValue = global.seeit.filepath;
+      event.returnValue = window ? windowFilepaths.get(window) ?? null : null;
       break;
     case "platform":
       event.returnValue = process.platform;
