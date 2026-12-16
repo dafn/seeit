@@ -5,19 +5,63 @@ html {
   height: 100vh;
 }
 
-video {
-  max-height: 100%;
-  max-width: 100%;
-  object-fit: contain;
-  margin: auto;
-  visibility: hidden;
-  position: absolute;
+#status:not(:empty) {
+  position: fixed;
+  bottom: 10%;
   left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  z-index: -1;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 85vw;
+  max-height: 70vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 0.6rem;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.85);
+  color: white;
+  text-align: center;
+  font: 14px system-ui, sans-serif;
+  z-index: 3;
 }
 
+#audio-name, audio {
+  position: absolute;
+  left: 50%;
+  width: min(420px, 92vw);
+  transform: translateX(-50%);
+}
+
+#audio-name {
+  top: max(44px, calc(50% - 38px));
+  font: 15px system-ui, sans-serif;
+  color: rgb(235, 235, 235);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+audio {
+  top: max(68px, calc(50% - 4px));
+  visibility: hidden;
+}
+
+#zoom-level:not(:empty) {
+  position: fixed;
+  bottom: min(76px, 28vh);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.3rem 0.65rem;
+  border-radius: 6px;
+  color: white;
+  background: rgba(0, 0, 0, 0.75);
+  font: 14px system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  z-index: 2;
+}
+
+video,
 img {
   object-fit: contain;
   margin: auto;

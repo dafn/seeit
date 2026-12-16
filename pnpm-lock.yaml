@@ -1,12 +1,10 @@
 lockfileVersion: 5.4
 
 specifiers:
-  cross-env: ^10.1.0
   electron: ^45.2.3
   electron-builder: ^26.18.0
 
 devDependencies:
-  cross-env: 10.1.0
   electron: 45.2.3
   electron-builder: 26.18.0
 
@@ -123,10 +121,6 @@ packages:
       plist: 3.1.0
     transitivePeerDependencies:
       - supports-color
-    dev: true
-
-  /@epic-web/invariant/1.0.0:
-    resolution: {integrity: sha512-lrTPqgvfFQtR/eY/qkIzp98OGdNJu0m5ji3q/nJI8v3SXkRKEnWiOxMmbvcSoAIzv/cGiuvRy57k4suKQSAdwA==}
     dev: true
 
   /@isaacs/fs-minipass/4.0.1:
@@ -568,15 +562,6 @@ packages:
 
   /core-util-is/1.0.3:
     resolution: {integrity: sha512-ZQBvi1DcpJ4GDqanjucZ2Hj3wEO5pZDS89BWbkcrvdxksJorwUDDZamX9ldFkp9aw2lmBDLgkObEA4DWNJ9FYQ==}
-    dev: true
-
-  /cross-env/10.1.0:
-    resolution: {integrity: sha512-GsYosgnACZTADcmEyJctkJIoqAhHjttw7RsFrVoJNXbsWWqaq6Ym+7kZjq6mS45O0jij6vtiReppKQEtqWy6Dw==}
-    engines: {node: '>=20'}
-    hasBin: true
-    dependencies:
-      '@epic-web/invariant': 1.0.0
-      cross-spawn: 7.0.6
     dev: true
 
   /cross-spawn/7.0.6:

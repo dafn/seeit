@@ -6,36 +6,38 @@
 // from the renderer.
 const { contextBridge, ipcRenderer } = require("electron");
 const path = require("path");
-const fs = require("fs");
 const { pathToFileURL } = require("url");
 
+function subscribe(channel, callback) {
+  const listener = (_, value) => callback(value);
+  ipcRenderer.on(channel, listener);
+  return () => {
+    ipcRenderer.removeListener(channel, listener);
+  };
+}
+
 contextBridge.exposeInMainWorld("seeit", {
-  remote: (command, ...args) => ipcRenderer.sendSync("remote", [command, ...args]),
+  platform: process.platform,
+  filepath: () => ipcRenderer.invoke("viewer-file"),
+  show: (width, height) => ipcRenderer.send("show-viewer", width, height),
+  close: () => ipcRenderer.send("close-viewer"),
+  minimize: () => ipcRenderer.send("minimize-viewer"),
+  toggleMaximize: () => ipcRenderer.send("toggle-maximize"),
+  inspectMedia: (name) => ipcRenderer.invoke("inspect-media", name),
+  listMedia: (changes) => ipcRenderer.invoke("list-media", changes),
+  onFolderChanged: (callback) => subscribe("folder-changed", callback),
+  showSortMenu: (order, direct) => ipcRenderer.invoke("show-sort-menu", order, direct),
+  onSortChanged: (callback) => subscribe("sort-changed", callback),
+  confirmTrash: (name, version) => ipcRenderer.invoke("confirm-trash", name, version),
+  trashMedia: () => ipcRenderer.invoke("trash-media"),
+  undoTrash: () => ipcRenderer.invoke("undo-trash"),
 });
 
 contextBridge.exposeInMainWorld("path", {
   dirname: (filePath) => path.dirname(filePath),
   basename: (filePath) => path.basename(filePath),
   extname: (filePath) => path.extname(filePath),
-});
-
-contextBridge.exposeInMainWorld("fs", {
-  rmSync: (filePath) => fs.rmSync(filePath, { recursive: true, force: true }),
-  // One parallel stat pass instead of a statSync per sort comparison.
-  // Returns names sorted by mtime, newest first; vanished files sort last.
-  listDir: async (dir) => {
-    const names = await fs.promises.readdir(dir);
-    const entries = await Promise.all(
-      names.map(async (name) => {
-        try {
-          return { name, mtime: (await fs.promises.stat(dir + "/" + name)).mtimeMs };
-        } catch {
-          return { name, mtime: 0 };
-        }
-      })
-    );
-    return entries.sort((a, b) => b.mtime - a.mtime).map((e) => e.name);
-  },
+  join: (folder, name) => path.join(folder, name),
 });
 
 contextBridge.exposeInMainWorld("pathToFileURL", (filePath) => pathToFileURL(filePath).href);
