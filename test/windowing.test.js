@@ -6,6 +6,7 @@ const test = require("node:test");
 const { pathToFileURL } = require("node:url");
 const vm = require("node:vm");
 const { fileArgs, centeredBounds } = require("../src/js/windowing");
+const recycleBin = require("../src/js/recycle-bin");
 
 const root = path.resolve(__dirname, "..");
 const main = fs.readFileSync(path.join(root, "index.js"), "utf8");
@@ -72,7 +73,8 @@ function launch(t, args, platform = "win32") {
   }
   const popup = t.mock.fn();
   const Menu = { buildFromTemplate: (items) => ({ popup: (options) => popup(items, options) }) };
-  const electron = { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme: {}, screen };
+  const shell = { trashItem: t.mock.fn(async () => {}) };
+  const electron = { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme: {}, screen, shell };
   const modules = { electron, fs: { watch: (_, changed) => {
     watcher.changed = changed;
     return watcher;
@@ -83,7 +85,7 @@ function launch(t, args, platform = "win32") {
     require: (id) => modules[id] ?? require(id.startsWith(".") ? path.resolve(root, id) : id),
   }, { filename: "index.js" });
   const invoke = (name, window, ...args) => handlers.get(name)(window.event, ...args);
-  return { app, windows, dialog, ipcMain, invoke, watcher, media, display, screen, popup };
+  return { app, windows, dialog, ipcMain, invoke, watcher, media, display, screen, popup, shell };
 }
 
 test("right-click shows read-only shortcuts above sorting; O still opens only sort choices", (t) => {
@@ -224,6 +226,46 @@ test("closing while scanning cancels the scan and never reattaches a watcher or 
   t.mock.timers.tick(5000);
   assert.ok(!window.visible);
   assert.equal(watcher.close.mock.callCount(), 1);
+});
+
+test("a missing bin needs a separate, default-cancel warning and never creates an undo record", async (t) => {
+  const { app, windows, dialog, invoke, media, shell } = launch(t, ["one.jpg"]);
+  app.emit("ready");
+  const [window] = windows;
+  const entry = { isFile: () => true, ino: 12n, size: 10n };
+  t.mock.method(fs.promises, "lstat", async () => entry);
+  const unlink = t.mock.method(fs.promises, "unlink", async () => {});
+  const check = t.mock.method(recycleBin, "isUnavailable", async () => true);
+  const approve = () => invoke("confirm-trash", window, "one.jpg", media.version(entry));
+  shell.trashItem.mock.mockImplementation(async () => { throw new Error("Failed to perform delete operation"); });
+
+  await approve();
+  assert.equal((await invoke("trash-media", window)).removed, false);
+  const [parent, warning] = dialog.showMessageBox.mock.calls[1].arguments;
+  assert.equal(parent, window);
+  assert.equal(warning.type, "warning");
+  assert.ok(warning.detail.includes(path.resolve(root, "one.jpg")));
+  assert.match(warning.detail, /cannot be undone/i);
+  assert.equal(warning.buttons[warning.defaultId], "Cancel");
+  assert.equal(warning.buttons[warning.cancelId], "Cancel");
+  assert.equal(unlink.mock.callCount(), 0);
+  await assert.rejects(invoke("trash-media", window), /not been confirmed/);
+
+  await approve();
+  dialog.showMessageBox.mock.mockImplementationOnce(async () => ({
+    response: warning.buttons.indexOf("Delete Permanently"),
+  }));
+  const result = await invoke("trash-media", window);
+  assert.ok(result.removed && !result.canUndo);
+  assert.equal(unlink.mock.callCount(), 1);
+  assert.deepEqual(unlink.mock.calls[0].arguments, [path.resolve(root, "one.jpg")]);
+  await assert.rejects(invoke("undo-trash", window), /No recycled files/);
+
+  shell.trashItem.mock.mockImplementation(async () => {});
+  await approve();
+  assert.ok((await invoke("trash-media", window)).canUndo);
+  assert.equal(check.mock.callCount(), 2);
+  assert.equal(unlink.mock.callCount(), 1);
 });
 
 test("crash recovery is per window, discards approvals and rejects stale window commands", async (t) => {

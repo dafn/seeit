@@ -3,6 +3,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const test = require("node:test");
 const { trashMedia, version, fileIdentity, listMedia, inspectMedia } = require("../src/js/trash");
+const recycleBin = require("../src/js/recycle-bin");
 const restoreMedia = require("../src/js/restore");
 
 const openedFile = path.resolve("photos", "first.avif");
@@ -106,6 +107,62 @@ test("reports trash failures without retrying or permanently deleting", async (t
   const shell = { trashItem: t.mock.fn(async () => { throw failure; }) };
   await assert.rejects(trashMedia(openedFile, "first.avif", shell, original), failure);
   assert.equal(shell.trashItem.mock.callCount(), 1);
+});
+
+test("a failed Windows bin query only permits a fallback when the drive's bin is missing", async (t) => {
+  const target = "X:\\photos\\one.jpg";
+  const check = (status) => recycleBin.isUnavailable(target, undefined, async () => status);
+  const stat = t.mock.method(fs, "lstat", async () => ({}));
+  assert.equal(await check("00000000"), false);
+  await assert.rejects(check("80070005"), /Could not check/);
+  assert.equal(stat.mock.callCount(), 0);
+  assert.equal(await check("80004005"), false);
+  assert.equal(stat.mock.calls[0].arguments[0], "X:\\$Recycle.Bin");
+  stat.mock.mockImplementation(async () => { throw Object.assign(new Error("denied"), { code: "EACCES" }); });
+  await assert.rejects(check("80004005"), { code: "EACCES" });
+  stat.mock.mockImplementation(async () => { throw Object.assign(new Error("missing"), { code: "ENOENT" }); });
+  assert.equal(await check("80004005\r\n"), true);
+});
+
+test("a working bin, an inconclusive check or an aborted shell operation never offers deletion", async (t) => {
+  t.mock.method(fs, "lstat", async () => entry);
+  const unlink = t.mock.method(fs, "unlink", async () => {});
+  const unavailable = t.mock.method(recycleBin, "isUnavailable", async () => false);
+  const confirm = t.mock.fn(async () => true);
+  const failure = new Error("Failed to perform delete operation");
+  const shell = { trashItem: async () => { throw failure; } };
+  const remove = () => trashMedia(openedFile, "first.avif", shell, original, undefined, confirm);
+
+  await assert.rejects(remove(), failure);
+  unavailable.mock.mockImplementation(async () => { throw new Error("Query failed"); });
+  await assert.rejects(remove(), /Query failed/);
+  shell.trashItem = async () => { throw new Error("Operation was aborted"); };
+  await assert.rejects(remove(), /aborted/);
+  assert.equal(unavailable.mock.callCount(), 2);
+  assert.equal(confirm.mock.callCount(), 0);
+  assert.equal(unlink.mock.callCount(), 0);
+});
+
+test("permanent deletion holds the lock and rechecks the file and viewer after confirmation", async (t) => {
+  let actual = entry;
+  t.mock.method(fs, "lstat", async () => actual);
+  const unlink = t.mock.method(fs, "unlink", async () => {});
+  t.mock.method(recycleBin, "isUnavailable", async () => true);
+  const shell = { trashItem: async () => { throw new Error("Failed to perform delete operation"); } };
+  const controller = new AbortController();
+  const remove = (confirm) => trashMedia(openedFile, "first.avif", shell, original, controller.signal, confirm);
+
+  await assert.rejects(remove(async () => {
+    await assert.rejects(remove(), /Another window/);
+    actual = { ...entry, ino: 99n };
+    return true;
+  }), /changed/);
+  actual = entry;
+  await assert.rejects(remove(async () => {
+    controller.abort();
+    return true;
+  }), { name: "AbortError" });
+  assert.equal(unlink.mock.callCount(), 0);
 });
 
 test("ignores non-files and rejects replacements and missing files after scanning", async (t) => {

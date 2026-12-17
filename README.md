@@ -27,8 +27,9 @@ pack is required. Folder navigation recognizes:
   audio. Audio and audio-only videos start **paused**. Use the native player
   controls to play or seek.
 
-After clicking video or audio controls, **Left / Right** still browse files
-and **Space** still toggles the filename and position.
+Press **Space** to play or pause the current video or audio file, and **M**
+to mute or unmute it. After clicking the player controls, **Left / Right**
+still browse files.
 
 Actual playback depends on the file's codecs and the installed Electron
 runtime. Unsupported formats such as TIFF are not included in browsing.
@@ -39,8 +40,8 @@ read the contents of every file during folder indexing.
 ## Browsing and sorting
 
 Use **Left / Right** or the mouse **Back / Forward** buttons to browse the
-folder. Navigation wraps at either end. **Space** toggles the filename and
-position in the current order, for example `photo2.jpg (3 / 24)`.
+folder. Navigation wraps at either end. Tap either **Shift** key alone to
+show or hide the filename and position, for example `photo2.jpg (3 / 24)`.
 
 A single press opens the next file immediately. Holding an arrow counts
 every step but loads previews about every 100 ms. Releasing the key opens
@@ -102,11 +103,18 @@ confirmation popup, then press **Enter** to move it to the system trash or
 
 Only regular files directly inside the opened folder are eligible. The viewer
 checks for replacements before and after confirmation and watches for folder
-changes. If recycling fails, seeit reports the
-error and never falls back to permanent deletion.
+changes.
 
-On Windows, **Ctrl+Z** restores the last deletion in this window and displays
-the file. Repeat to undo earlier deletions. The window stays open after the
+On Windows, if recycling fails, seeit checks the drive's Recycle Bin using
+Windows PowerShell. If Windows reports it unavailable and the bin folder
+is missing (for example, on a removable USB drive), seeit shows a second
+warning with the full path. **Cancel** is selected by default. Only
+**Delete Permanently** removes the file without recycling it. **This cannot
+be undone.** If the bin is available or the check fails, seeit reports the
+error instead.
+
+On Windows, **Ctrl+Z** restores the last file recycled in this window and
+displays it. Repeat to restore earlier files. The window stays open after the
 last file is removed. Closing it clears its undo history, not the Recycle Bin.
 Undo uses Windows PowerShell and the Windows Shell. If the destination is
 occupied or the exact item cannot be identified, check the Recycle Bin manually.

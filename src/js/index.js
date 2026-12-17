@@ -34,6 +34,7 @@ let direction = 1;
 let pendingIndex = null;
 let previewTimer;
 let repeatTimer;
+let pendingShift = null;
 
 try {
   const saved = localStorage.getItem(SORT_KEY);
@@ -221,7 +222,7 @@ async function display(file, index = -1, retry = false, detectedKind = null) {
     setText(title, "seeit");
     setText(label, "");
     setStatus(undoAvailable
-      ? "No media remaining. Press Ctrl+Z to undo."
+      ? "No media remaining. Press Ctrl+Z to restore the last recycled file."
       : filepath ? "No media remaining." : "No file opened");
     win.show();
     return;
@@ -537,15 +538,19 @@ async function deleteCurrent() {
   try {
     if (!await win.confirmTrash(file.name, file.version) || !current?.ready) return;
     if (kind !== "image") releaseMedia();
-    await win.trashMedia();
+    const { removed, canUndo } = await win.trashMedia();
+    if (!removed) {
+      if (!current) displayAt(index);
+      return;
+    }
     files.splice(index, 1);
     byName.delete(file.name);
-    undoAvailable = platform === "win32";
-    if (!files.length && !undoAvailable) return win.close();
+    undoAvailable = canUndo;
+    if (!files.length && platform !== "win32") return win.close();
     displayAt(index < files.length ? index : 0);
   } catch (error) {
     if (!current) displayAt(index);
-    notify(`Could not move ${file.name} to the trash: ${error.message}`);
+    notify(`Could not delete ${file.name}: ${error.message}`);
   } finally {
     busy = false;
     scheduleRefresh([file.name]);
@@ -568,23 +573,51 @@ async function undoDelete() {
   await refresh();
 }
 
+async function togglePlayback(player) {
+  if (!player.paused) return player.pause();
+  try {
+    await player.play();
+  } catch (error) {
+    // Pausing or navigating away can interrupt a pending play request.
+    if (current?.element !== player || !current.ready || (error.name === "AbortError" && player.paused)) return;
+    notify(`Could not play ${current.file.name}: ${error.message}`);
+  }
+}
+
 document.ondragover = (e) => e.preventDefault();
 document.ondrop = (e) => e.preventDefault();
 window.addEventListener("resize", () => current?.transform?.resize());
-window.addEventListener("blur", finishNavigation);
+window.addEventListener("blur", () => {
+  pendingShift = null;
+  finishNavigation();
+});
 document.onkeyup = (e) => {
+  if (e.code === pendingShift && !busy) {
+    label.style.visibility = label.style.visibility === "visible" ? "hidden" : "visible";
+    updateLabel();
+  }
+  pendingShift = null;
   if (e.code === "ArrowLeft" || e.code === "ArrowRight") finishNavigation();
 };
 document.addEventListener("wheel", (e) => {
+  pendingShift = null;
   if (busy || !current?.transform || !e.deltaY) return;
   e.preventDefault();
   current.transform.zoom(e.deltaY < 0 ? 1 : -1);
 }, { passive: false });
 
 document.onkeydown = (e) => {
+  if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
+    if (!e.repeat) {
+      pendingShift = !busy && !pendingShift && !e.ctrlKey && !e.altKey && !e.metaKey ? e.code : null;
+    }
+    return;
+  }
+  pendingShift = null;
+  const plainPress = !e.repeat && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey;
   if (e.code === "Delete" || e.code === "Backspace") {
     e.preventDefault();
-    if (e.repeat || e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return;
+    if (!plainPress) return;
     return deleteCurrent();
   }
   if (platform === "win32" && e.ctrlKey && e.code === "KeyZ" &&
@@ -598,11 +631,18 @@ document.onkeydown = (e) => {
     e.preventDefault();
   }
   switch (e.code) {
+    case "Space":
+    case "KeyM":
+      if (!plainPress || !current?.ready || current.kind === "image") return;
+      if (e.code === "Space") return togglePlayback(current.element);
+      e.preventDefault();
+      current.element.muted = !current.element.muted;
+      return;
     case "KeyO":
-      if (!e.repeat && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) return showSortMenu(true);
+      if (plainPress) return showSortMenu(true);
       return;
     case "KeyR":
-      if (!e.repeat && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) return retry();
+      if (plainPress) return retry();
       return;
     case "KeyD": return current?.transform?.rotate(1);
     case "KeyA": return current?.transform?.rotate(-1);
@@ -612,10 +652,6 @@ document.onkeydown = (e) => {
     case "ArrowUp": return current?.transform?.zoom(1);
     case "KeyS":
     case "ArrowDown": return current?.transform?.zoom(-1);
-    case "Space":
-      label.style.visibility = label.style.visibility === "visible" ? "hidden" : "visible";
-      updateLabel();
-      return;
     case "Tab": return win.toggleMaximize();
     case "Escape": return win.close();
   }
@@ -626,6 +662,7 @@ document.oncontextmenu = (e) => {
   return showSortMenu(false);
 };
 document.onmousedown = (e) => {
+  pendingShift = null;
   if (e.button !== 3 && e.button !== 4) return;
   e.preventDefault();
   navigate(e.button === 3 ? -1 : 1);

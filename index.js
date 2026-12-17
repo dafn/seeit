@@ -247,7 +247,9 @@ function shortcutMenu() {
   return [
     shortcut("Left Arrow", "Previous file"),
     shortcut("Right Arrow", "Next file"),
-    shortcut("Space", "Show or hide filename and position"),
+    shortcut("Shift", "Show or hide filename and position"),
+    shortcut("Space", "Play or pause video or audio"),
+    shortcut("M", "Mute or unmute video or audio"),
     shortcut("O", "Open sort options"),
     shortcut("R", "Retry loading and refresh folder"),
     { type: "separator" },
@@ -257,9 +259,9 @@ function shortcutMenu() {
     shortcut("D", "Rotate right"),
     { type: "separator" },
     shortcut("Backspace / Delete", "Ask to move file to trash"),
-    shortcut("Enter", "Confirm deletion"),
+    shortcut("Enter", "Confirm move to trash"),
     shortcut("Escape", "Cancel deletion"),
-    ...(process.platform === "win32" ? [shortcut("Ctrl+Z", "Undo deletion")] : []),
+    ...(process.platform === "win32" ? [shortcut("Ctrl+Z", "Restore last recycled file")] : []),
     { type: "separator" },
     shortcut("Tab", "Maximize or restore window"),
     shortcut("Escape", "Close window"),
@@ -392,15 +394,30 @@ ipcMain.handle("confirm-trash", async (event, name, version) => {
 });
 
 ipcMain.handle("trash-media", async (event) => {
-  const { viewer, signal } = getViewer(senderWindow(event));
+  const { window, viewer, signal } = getViewer(senderWindow(event));
   if (viewer.busy || !viewer.approved) throw new Error("Deletion has not been confirmed.");
   const { name, version } = viewer.approved;
   viewer.approved = null;
   viewer.busy = true;
+  async function confirmPermanent(target) {
+    const { response } = await dialog.showMessageBox(window, {
+      type: "warning",
+      signal,
+      message: "Permanently delete this file?",
+      detail: `The Recycle Bin is unavailable on this drive. This cannot be undone.\n\n${target}`,
+      buttons: ["Cancel", "Delete Permanently"],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    return response === 1 && !signal.aborted && !window.isDestroyed();
+  }
   try {
     // The renderer releases video handles after confirmation. Recheck the file now.
-    const record = await trashMedia(viewer.openedFile, name, shell, version, signal);
-    if (process.platform === "win32") viewer.history.push(record);
+    const windows = process.platform === "win32";
+    const { removed, record } = await trashMedia(viewer.openedFile, name, shell, version, signal,
+      windows ? confirmPermanent : undefined);
+    if (windows && record) viewer.history.push(record);
+    return { removed, canUndo: viewer.history.length > 0 };
   } finally {
     viewer.busy = false;
   }
@@ -410,7 +427,7 @@ ipcMain.handle("undo-trash", async (event) => {
   const { viewer, signal } = getViewer(senderWindow(event));
   if (viewer.busy) throw new Error("Another operation is in progress.");
   viewer.approved = null;
-  if (!viewer.history.length) throw new Error("No deletions to undo in this window.");
+  if (!viewer.history.length) throw new Error("No recycled files to restore in this window.");
   viewer.busy = true;
   try {
     const name = await restoreMedia(viewer.history.at(-1), undefined, signal);

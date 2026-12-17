@@ -1,6 +1,7 @@
 const fs = require("fs/promises");
 const path = require("path");
 const { MEDIA_FORMATS, MAX_FOLDER_CHANGES } = require("./constants");
+const recycleBin = require("./recycle-bin");
 
 function fileIdentity(entry) {
   return `${entry.dev}:${entry.ino}:${entry.birthtimeNs}:${entry.size}:${entry.mtimeNs}`;
@@ -131,7 +132,7 @@ async function checkMedia(target, expectedVersion) {
   // lstat checks the entry itself, not the destination of a symbolic link.
   const entry = await fs.lstat(target, { bigint: true });
   if (!entry.isFile()) {
-    throw new Error("Only regular files can be moved to the trash.");
+    throw new Error("Only regular files can be deleted.");
   }
   if (!expectedVersion || version(entry) !== expectedVersion) {
     throw new Error("This file changed. Review the updated media before deleting it.");
@@ -152,13 +153,28 @@ async function withFileLock(target, operation) {
   }
 }
 
-async function trashMedia(openedFile, fileName, shell, expectedVersion, signal) {
+async function trashMedia(openedFile, fileName, shell, expectedVersion, signal, confirmPermanent) {
   const target = mediaPath(openedFile, fileName);
   return withFileLock(target, async () => {
     const entry = await checkMedia(target, expectedVersion);
     signal?.throwIfAborted();
-    await shell.trashItem(target);
-    return { target, identity: fileIdentity(entry) };
+    try {
+      await shell.trashItem(target);
+    } catch (error) {
+      if (!confirmPermanent || error.message !== "Failed to perform delete operation") throw error;
+      signal?.throwIfAborted();
+      if (!await recycleBin.isUnavailable(target, signal)) throw error;
+
+      // Keep the file lock through the second prompt, but check for external replacements too.
+      await checkMedia(target, expectedVersion);
+      signal?.throwIfAborted();
+      if (await confirmPermanent(target) !== true) return { removed: false };
+      await checkMedia(target, expectedVersion);
+      signal?.throwIfAborted();
+      await fs.unlink(target);
+      return { removed: true };
+    }
+    return { removed: true, record: { target, identity: fileIdentity(entry) } };
   });
 }
 

@@ -40,7 +40,7 @@ async function viewer(t, names, overrides = {}, saved = new Map()) {
     onSortChanged(callback) { events.sort = callback; return () => {}; },
     showSortMenu: t.mock.fn(async () => {}),
     confirmTrash: t.mock.fn(async () => true),
-    trashMedia: t.mock.fn(async () => {}),
+    trashMedia: t.mock.fn(async () => ({ removed: true, canUndo: true })),
     ...overrides,
   };
   const context = vm.createContext({
@@ -79,6 +79,10 @@ async function viewer(t, names, overrides = {}, saved = new Map()) {
     mouse: (button) => document.onmousedown({ button, preventDefault() {} }),
     contextMenu: () => document.oncontextmenu({ preventDefault() {} }),
     key: (code, flags) => document.onkeydown({ code, preventDefault() {}, ...flags }),
+    tapShift(code = "ShiftLeft") {
+      document.onkeydown({ code, shiftKey: true, preventDefault() {} });
+      document.onkeyup({ code });
+    },
     media: () => elements.media.child,
   };
 }
@@ -187,9 +191,9 @@ test("left drag moves fitted images and videos freely without recentering", asyn
   assert.equal(video.style.cursor, undefined);
 });
 
-test("side buttons wrap once and Space tracks position without new jump shortcuts", async (t) => {
-  const { key, mouse, elements } = await viewer(t, ["a.jpg", "b.mp4", "c.jpg"]);
-  await key("Space");
+test("side buttons wrap once and either Shift key toggles the position", async (t) => {
+  const { key, mouse, elements, tapShift } = await viewer(t, ["a.jpg", "b.mp4", "c.jpg"]);
+  tapShift();
   assert.equal(elements.label.style.visibility, "visible");
   assert.equal(elements.label.innerText, "a.jpg (1 / 3)");
   mouse(3);
@@ -200,8 +204,25 @@ test("side buttons wrap once and Space tracks position without new jump shortcut
   for (const code of ["Home", "End", "PageUp", "PageDown"]) await key(code);
   for (const button of [0, 1, 2, 5]) mouse(button);
   assert.equal(elements.label.innerText, "b.mp4 (2 / 3)");
-  await key("Space");
+  tapShift("ShiftRight");
   assert.equal(elements.label.style.visibility, "hidden");
+});
+
+test("Shift only toggles on release when used alone", async (t) => {
+  const { key, document, elements, events, mouse } = await viewer(t, ["one.jpg"]);
+  const shift = () => key("ShiftLeft", { shiftKey: true });
+  const release = () => document.onkeyup({ code: "ShiftLeft" });
+  for (const interrupt of [() => key("Space", { shiftKey: true }), () => mouse(0), events.blur]) {
+    shift();
+    interrupt();
+    release();
+    assert.notEqual(elements.label.style.visibility, "visible");
+  }
+  shift();
+  await key("ShiftLeft", { shiftKey: true, repeat: true });
+  assert.notEqual(elements.label.style.visibility, "visible");
+  release();
+  assert.equal(elements.label.innerText, "one.jpg (1 / 1)");
 });
 
 test("both menu entry points reorder in memory, preserve playback and save the order", async (t) => {
@@ -211,12 +232,12 @@ test("both menu entry points reorder in memory, preserve playback and save the o
     { name: "clip10.mp4", version: "1", size: 3, modified: 2 },
     { name: "clip1.mp4", version: "2", size: 5, modified: 1 },
   ]);
-  const { bridge, key, events, contextMenu, elements, media } =
+  const { bridge, key, events, contextMenu, elements, media, tapShift } =
     await viewer(t, ["clip2.mp4"], { listMedia: listing }, saved);
   const video = media();
   video.onloadeddata();
   video.currentTime = 11;
-  await key("Space");
+  tapShift();
   await key("ArrowUp");
   await key("KeyD");
   const transform = video.style.transform;
@@ -247,9 +268,9 @@ test("a saved natural order survives rename, insertion, deletion and undo", asyn
     { name: "item10.jpg", version: "1" },
     { name: "item1.jpg", version: "2" },
   ];
-  const { bridge, key, media, events, elements } = await viewer(t, ["item2.jpg"],
+  const { bridge, key, media, events, elements, tapShift } = await viewer(t, ["item2.jpg"],
     { listMedia: async () => files }, new Map([["seeit.sortOrder", "nameAsc"]]));
-  await key("Space");
+  tapShift();
   const original = media();
   original.onload();
   assert.equal(elements.label.innerText, "item2.jpg (2 / 3)");
@@ -269,10 +290,10 @@ test("a saved natural order survives rename, insertion, deletion and undo", asyn
 });
 
 test("named changes merge in order, including an insertion queued during an outstanding refresh", async (t) => {
-  const { events, elements, bridge, media, key } = await viewer(t, ["a.jpg", "b.jpg", "c.jpg"]);
+  const { events, elements, bridge, media, key, tapShift } = await viewer(t, ["a.jpg", "b.jpg", "c.jpg"]);
   const image = media();
   image.onload();
-  await key("Space");
+  tapShift();
   const first = Promise.withResolvers();
   bridge.listMedia = t.mock.fn(async (names) => {
     if (names.includes("b.jpg")) return first.promise;
@@ -302,8 +323,8 @@ test("rapid navigation in a large listing does not trigger additional scans", as
   const listMedia = t.mock.fn(async () => names.map((name, i) => ({
     name, modified: i, version: String(i),
   })));
-  const { elements, key, mouse } = await viewer(t, names, { listMedia });
-  await key("Space");
+  const { elements, key, mouse, tapShift } = await viewer(t, names, { listMedia });
+  tapShift();
   for (let i = 0; i < 100; i++) await key("ArrowRight", { repeat: true });
   mouse(3);
   assert.equal(elements.label.innerText, "photo9901.jpg (99 / 10000)");
@@ -311,8 +332,8 @@ test("rapid navigation in a large listing does not trigger additional scans", as
 });
 
 test("a single item is not reloaded and empty results clear the counter", async (t) => {
-  const { bridge, elements, key, mouse, media } = await viewer(t, ["only.png"]);
-  await key("Space");
+  const { bridge, elements, key, mouse, media, tapShift } = await viewer(t, ["only.png"]);
+  tapShift();
   const image = media();
   mouse(3);
   mouse(4);
@@ -367,6 +388,20 @@ test("cancel and a failed move preserve selection; pending confirmation blocks n
   assert.match(elements.status.textContent, /File locked/);
   assert.equal(elements.title.innerText, "clip.mp4");
   assert.ok(media().onloadeddata);
+});
+
+test("cancelling permanent deletion reloads a released video; deleting it offers no undo", async (t) => {
+  const { bridge, elements, key, media } = await viewer(t, ["last.mp4"]);
+  media().onloadeddata();
+  bridge.trashMedia.mock.mockImplementationOnce(async () => ({ removed: false, canUndo: false }));
+  await key("Delete");
+  assert.equal(elements.title.innerText, "last.mp4");
+  media().onloadeddata();
+  bridge.trashMedia.mock.mockImplementationOnce(async () => ({ removed: true, canUndo: false }));
+  await key("Delete");
+  assert.equal(media(), undefined);
+  assert.equal(elements.status.textContent, "No media remaining.");
+  assert.equal(bridge.close.mock.callCount(), 0);
 });
 
 test("last deletion keeps the Windows viewer open and undo redisplays the file", async (t) => {
@@ -480,7 +515,7 @@ test("a disconnected folder can be retried without restarting the viewer", async
 });
 
 test("held arrows preview the latest step, flush on release and cannot delete a skipped file", async (t) => {
-  const { bridge, document, elements, key, media, prefetched } =
+  const { bridge, document, elements, key, media, prefetched, tapShift } =
     await viewer(t, ["a.jpg", "b.jpg", "c.jpg", "d.jpg", "e.jpg"]);
   media().onload();
   await key("ArrowRight");
@@ -502,7 +537,7 @@ test("held arrows preview the latest step, flush on release and cannot delete a 
   document.onkeyup({ code: "ArrowRight" });
   assert.equal(elements.title.innerText, "e.jpg");
   assert.ok(!elements.label.textContent);
-  await key("Space");
+  tapShift();
   assert.equal(elements.label.innerText, "e.jpg (5 / 5)");
   media().onload();
   assert.equal(prefetched.length, previousCount + 2);
@@ -566,8 +601,71 @@ test("native player controls release keyboard focus without a bubbling click", a
   assert.equal(elements.title.innerText, "image.jpg");
 });
 
+test("Space pauses and resumes video and audio once per press without changing the label", async (t) => {
+  const { key, media, elements } = await viewer(t, ["clip.mp4", "music.mp3", "photo.jpg"]);
+  for (const initiallyPaused of [false, true]) {
+    const player = media();
+    player.paused = initiallyPaused;
+    player.play = async () => { player.paused = false; };
+    await key("Space");
+    assert.equal(player.paused, initiallyPaused);
+    player.onloadeddata();
+    await key("Space");
+    assert.equal(player.paused, !initiallyPaused);
+    for (const flag of ["repeat", "ctrlKey", "altKey", "shiftKey", "metaKey"]) {
+      await key("Space", { [flag]: true });
+      assert.equal(player.paused, !initiallyPaused);
+    }
+    await key("Space");
+    assert.equal(player.paused, initiallyPaused);
+    await key("ArrowRight");
+  }
+  media().onload();
+  await key("Space");
+  assert.equal(media().paused, undefined);
+  assert.notEqual(elements.label.style.visibility, "visible");
+});
+
+test("Space reports play failures only for the current player", async (t) => {
+  const { key, media, elements } = await viewer(t, ["first.mp3", "second.mp3"]);
+  const pending = Promise.withResolvers();
+  media().onloadeddata();
+  media().paused = true;
+  media().play = () => pending.promise;
+  const playing = key("Space");
+  await key("ArrowRight");
+  pending.reject(new Error("Interrupted"));
+  await playing;
+  assert.equal(elements.status.textContent, "");
+  media().onloadeddata();
+  media().paused = true;
+  media().play = async () => { throw new Error("Playback blocked"); };
+  await key("Space");
+  assert.match(elements.status.textContent, /second.mp3: Playback blocked/);
+});
+
+test("M toggles the current video or audio once per unmodified press and ignores images", async (t) => {
+  const { key, media } = await viewer(t, ["clip.mp4", "sound.mp3", "photo.jpg"]);
+  for (const initiallyMuted of [true, false]) {
+    const player = media();
+    player.onloadeddata();
+    await key("KeyM");
+    assert.equal(player.muted, !initiallyMuted);
+    for (const flag of ["repeat", "ctrlKey", "altKey", "shiftKey", "metaKey"]) {
+      await key("KeyM", { [flag]: true });
+      assert.equal(player.muted, !initiallyMuted);
+    }
+    await key("KeyM");
+    assert.equal(player.muted, initiallyMuted);
+    await key("ArrowRight");
+  }
+  media().onload();
+  await key("KeyM");
+  assert.equal(media().muted, undefined);
+});
+
 test("mixed folders use paused audio controls, preserve shortcuts and release playback", async (t) => {
-  const { bridge, key, media, elements, prefetched } =
+  const { bridge, key, media, elements, prefetched, tapShift } =
     await viewer(t, ["photo.AVIF", "sound.MP3", "movie.MKV"]);
   media().onload();
   assert.equal(prefetched.length, 0);
@@ -584,7 +682,7 @@ test("mixed folders use paused audio controls, preserve shortcuts and release pl
   await key("KeyD");
   await key("ArrowUp");
   assert.equal(audio.style.transform, undefined);
-  await key("Space");
+  tapShift();
   assert.equal(elements.label.innerText, "sound.MP3 (2 / 3)");
   await key("ArrowRight");
   assert.ok(audio.paused);
@@ -613,6 +711,7 @@ test("audio-only video switches players before autoplay and releases the file be
   bridge.trashMedia = async () => {
     assert.ok(player.paused);
     assert.equal(player.src, undefined);
+    return { removed: true, canUndo: true };
   };
   await key("Delete");
   assert.match(elements.status.textContent, /Ctrl\+Z/);
