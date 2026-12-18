@@ -7,6 +7,7 @@ const { pathToFileURL } = require("node:url");
 const vm = require("node:vm");
 const { fileArgs, centeredBounds } = require("../src/js/windowing");
 const recycleBin = require("../src/js/recycle-bin");
+const trim = require("../src/js/trim");
 
 const root = path.resolve(__dirname, "..");
 const main = fs.readFileSync(path.join(root, "index.js"), "utf8");
@@ -103,6 +104,41 @@ test("right-click shows read-only shortcuts above sorting; O still opens only so
   const direct = popup.mock.calls[1].arguments[0];
   assert.deepEqual(direct.map((item) => item.label), sort.submenu.map((item) => item.label));
   assert.ok(direct.every((item) => item.type === "radio"));
+});
+
+test("the trim window is bound to the selected video, keyframes and native save dialog", async (t) => {
+  const { app, windows, dialog, invoke } = launch(t, ["first.jpg"]);
+  app.emit("ready");
+  const [viewer] = windows;
+  const scan = t.mock.method(trim, "readKeyframes", async () => [0, 2, 4]);
+  const save = t.mock.method(trim, "saveTrim", async () => {});
+  dialog.showSaveDialog = t.mock.fn(async () => ({ canceled: true }));
+  await assert.rejects(invoke("open-trim", viewer, "first.jpg", "v", 6, 0, false), /video/);
+  const editing = invoke("open-trim", viewer, "clip #1.mp4", "v", 6, 3, true);
+  await new Promise((resolve) => setImmediate(resolve));
+  const editor = windows[1];
+  assert.equal(editor.options.parent, viewer);
+  assert.equal(invoke("trim-source", editor).url, pathToFileURL(path.join(root, "clip #1.mp4")).href);
+  assert.throws(() => invoke("trim-source", viewer), /No active trim/);
+  assert.throws(() => invoke("viewer-file", editor), /No active viewer/);
+  await invoke("trim-keyframes", editor);
+  assert.equal(scan.mock.calls[0].arguments[0].version, "v");
+  for (const range of [[-1, 4], [2, 2], [1, 5], [2, NaN], [0, 7]]) {
+    await assert.rejects(invoke("save-trim", editor, ...range), /valid clip/);
+  }
+  assert.equal(dialog.showSaveDialog.mock.callCount(), 0);
+  assert.equal(await invoke("save-trim", editor, 2, 5), null);
+  assert.equal(save.mock.callCount(), 0);
+  const destination = path.join(root, "copy.mp4");
+  dialog.showSaveDialog.mock.mockImplementation(async () => ({ filePath: destination }));
+  assert.equal(await invoke("save-trim", editor, 2, 5), destination);
+  const [session, ...args] = save.mock.calls[0].arguments;
+  assert.equal(session.source, path.join(root, "clip #1.mp4"));
+  assert.deepEqual(args, [destination, 2, 5]);
+  editor.close();
+  await editing;
+  assert.ok(session.signal.aborted);
+  assert.throws(() => invoke("trim-source", editor), /No active trim/);
 });
 
 test("an empty Linux viewer offers shortcuts without Windows undo or active sorting", (t) => {

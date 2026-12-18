@@ -7,9 +7,12 @@ const { MEDIA_FORMATS, SORT_OPTIONS, MAX_FOLDER_CHANGES } = require("./src/js/co
 const { fileArgs, centeredBounds, visibleBounds } = require("./src/js/windowing");
 const { trashMedia, inspectMedia, listMedia, mediaPath, checkMedia } = require("./src/js/trash");
 const restoreMedia = require("./src/js/restore");
+const trim = require("./src/js/trim");
 
 const viewerURL = pathToFileURL(path.join(__dirname, "src/view/index.html")).href;
+const trimURL = pathToFileURL(path.join(__dirname, "src/view/trim.html")).href;
 const viewers = new WeakMap();
+const editors = new WeakMap();
 
 nativeTheme.themeSource = "dark";
 
@@ -182,16 +185,18 @@ function loadViewer(window, viewer) {
   });
 }
 
-function senderWindow(event) {
+function mainFrameWindow(event, url) {
   if (event.sender.isDestroyed() || event.sender.isCrashed()) return null;
+  if (!event.senderFrame || event.senderFrame !== event.sender.mainFrame ||
+      event.senderFrame.url !== url) return null;
   const window = BrowserWindow.fromWebContents(event.sender);
+  return window && !window.isDestroyed() ? window : null;
+}
+
+function senderWindow(event) {
+  const window = mainFrameWindow(event, viewerURL);
   const viewer = viewers.get(window);
-  if (
-    !viewer || viewer.closing || viewer.lifetime.signal.aborted || window.isDestroyed() ||
-    !event.senderFrame ||
-    event.senderFrame !== event.sender.mainFrame ||
-    event.senderFrame.url !== viewerURL
-  ) return null;
+  if (!viewer || viewer.closing || viewer.lifetime.signal.aborted) return null;
   return window;
 }
 
@@ -242,6 +247,104 @@ ipcMain.handle("inspect-media", (event, name) =>
   inspectMedia(getViewer(senderWindow(event)).viewer.openedFile, name)
 );
 
+ipcMain.handle("open-trim", async (event, name, version, duration, position, muted) => {
+  const { window, viewer, signal } = getViewer(senderWindow(event));
+  if (viewer.busy) throw new Error("Another operation is in progress.");
+  const source = mediaPath(viewer.openedFile, name);
+  if (!MEDIA_FORMATS.get(path.extname(source).toLowerCase())?.muxer) {
+    throw new Error("Trimming requires a supported video file extension.");
+  }
+  if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(position)) {
+    throw new Error("Cannot determine the length of this video.");
+  }
+  viewer.busy = true;
+  try {
+    await checkMedia(source, version);
+    if (signal.aborted) return;
+    const area = screen.getDisplayMatching(window.getBounds()).workArea;
+    const editor = new BrowserWindow({
+      parent: window, modal: true, show: false, autoHideMenuBar: true,
+      ...centeredBounds(area, 900, 680),
+      minWidth: Math.min(area.width, 500), minHeight: Math.min(area.height, 400),
+      backgroundColor: "#101316",
+      webPreferences: {
+        preload: path.join(__dirname, "src/js/trim-preload.js"),
+        nodeIntegration: false, contextIsolation: true, sandbox: true,
+      },
+    });
+    const controller = new AbortController();
+    const session = { editor, source, version, duration, position, muted, signal: controller.signal };
+    editors.set(editor, session);
+    const close = () => editor.close();
+    signal.addEventListener("abort", close, { once: true });
+    editor.on("close", (event) => {
+      controller.abort();
+      // Keep the process alive until the export has cleaned up its temporary file.
+      if (session.saving) event.preventDefault();
+    });
+    const closed = new Promise((resolve) => editor.once("closed", () => {
+      controller.abort();
+      signal.removeEventListener("abort", close);
+      editors.delete(editor);
+      resolve();
+    }));
+    try {
+      await editor.loadURL(trimURL);
+      if (!editor.isDestroyed()) editor.show();
+      await closed;
+    } catch (error) {
+      if (!editor.isDestroyed()) editor.close();
+      throw error;
+    }
+  } finally {
+    viewer.busy = false;
+  }
+});
+
+function getEditor(event) {
+  const session = editors.get(mainFrameWindow(event, trimURL));
+  if (!session || session.signal.aborted) throw new Error("No active trim window.");
+  return session;
+}
+
+ipcMain.handle("trim-source", (event) => {
+  const { source, position, muted } = getEditor(event);
+  return { url: pathToFileURL(source).href, name: path.basename(source), position, muted };
+});
+
+ipcMain.handle("trim-keyframes", (event) => {
+  const session = getEditor(event);
+  session.scan ??= trim.readKeyframes(session);
+  return session.scan;
+});
+
+ipcMain.handle("save-trim", async (event, start, end) => {
+  const session = getEditor(event);
+  const { editor, source, duration, signal } = session;
+  if (session.saving) throw new Error("Already saving a copy.");
+  session.saving = true;
+  try {
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start ||
+        end > duration || !(await session.scan)?.includes(start)) {
+      throw new Error("Select a valid clip starting at a keyframe.");
+    }
+    signal.throwIfAborted();
+    const { dir, name, ext } = path.parse(source);
+    const { canceled, filePath } = await dialog.showSaveDialog(editor, {
+      title: "Save trimmed copy as a new file",
+      defaultPath: path.join(dir, `${name}-trimmed${ext}`),
+      filters: [{ name: "Video", extensions: [ext.slice(1)] }],
+    });
+    if (canceled || signal.aborted) return null;
+    const destination = path.extname(filePath) ? filePath : filePath + ext;
+    await trim.saveTrim(session, destination, start, end);
+    return destination;
+  } finally {
+    session.saving = false;
+    if (signal.aborted && !editor.isDestroyed()) editor.close();
+  }
+});
+
 function shortcutMenu() {
   const shortcut = (keys, action) => ({ label: `${keys}  -  ${action}`, enabled: false });
   return [
@@ -250,6 +353,7 @@ function shortcutMenu() {
     shortcut("Shift", "Show or hide filename and position"),
     shortcut("Space", "Play or pause video or audio"),
     shortcut("M", "Mute or unmute video or audio"),
+    shortcut("T", "Trim video and save a copy"),
     shortcut("O", "Open sort options"),
     shortcut("R", "Retry loading and refresh folder"),
     { type: "separator" },

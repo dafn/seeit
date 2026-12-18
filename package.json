@@ -5,6 +5,9 @@
   "main": "index.js",
   "build": {
     "appId": "seeit",
+    "asarUnpack": [
+      "node_modules/@seankit/ffmpeg-*/**"
+    ],
     "mac": {
       "category": "utility",
       "icon": "icon.icns"
@@ -33,6 +36,16 @@
     "url": "https://github.com/dafn/seeit/issues"
   },
   "homepage": "https://github.com/dafn/seeit#readme",
+  "dependencies": {
+    "@seankit/ffmpeg": "9.0.2"
+  },
+  "optionalDependencies": {
+    "@seankit/ffmpeg-darwin-arm64": "9.0.2",
+    "@seankit/ffmpeg-darwin-x64": "9.0.2",
+    "@seankit/ffmpeg-linux-arm64": "9.0.2",
+    "@seankit/ffmpeg-linux-x64": "9.0.2",
+    "@seankit/ffmpeg-win32-x64": "9.0.2"
+  },
   "devDependencies": {
     "electron": "^45.2.3",
     "electron-builder": "^26.18.0"

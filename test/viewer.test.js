@@ -601,6 +601,35 @@ test("native player controls release keyboard focus without a bubbling click", a
   assert.equal(elements.title.innerText, "image.jpg");
 });
 
+test("T trims only the loaded video, pausing it until the editor closes", async (t) => {
+  const closed = Promise.withResolvers();
+  const openTrim = t.mock.fn(() => closed.promise);
+  const { key, media } = await viewer(t, ["photo.jpg", "music.mp3", "clip.mp4"], { openTrim });
+  media().onload();
+  await key("KeyT");
+  await key("ArrowRight");
+  media().onloadeddata();
+  await key("KeyT");
+  await key("ArrowRight");
+  const video = media();
+  Object.assign(video, { paused: false, duration: 30, currentTime: 7, play() { this.paused = false; } });
+  await key("KeyT");
+  video.onloadeddata();
+  for (const flag of ["repeat", "ctrlKey", "altKey", "shiftKey", "metaKey"]) {
+    await key("KeyT", { [flag]: true });
+  }
+  assert.equal(openTrim.mock.callCount(), 0);
+  const editing = key("KeyT");
+  assert.deepEqual([...openTrim.mock.calls[0].arguments], ["clip.mp4", "2", 30, 7, true]);
+  assert.equal(video.paused, true);
+  closed.resolve();
+  await editing;
+  assert.equal(video.paused, false);
+  video.pause();
+  await key("KeyT");
+  assert.equal(video.paused, true);
+});
+
 test("Space pauses and resumes video and audio once per press without changing the label", async (t) => {
   const { key, media, elements } = await viewer(t, ["clip.mp4", "music.mp3", "photo.jpg"]);
   for (const initiallyPaused of [false, true]) {

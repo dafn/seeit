@@ -1,6 +1,6 @@
 // Extensions select a decoder, not a guarantee that the codec is playable.
 const MEDIA_FORMATS = new Map();
-for (const [kind, mime, extensions] of [
+for (const [kind, mime, extensions, muxer] of [
   ["image", "image/jpeg", "jpg jpeg jpe jfif jif jfi pjpeg pjp"],
   ["image", "image/png", "png apng"],
   ["image", "image/gif", "gif"],
@@ -10,12 +10,12 @@ for (const [kind, mime, extensions] of [
   ["image", "image/jxl", "jxl"],
   ["image", "image/svg+xml", "svg"],
   ["image", "image/x-icon", "ico cur"],
-  ["video", "video/webm", "webm"],
-  ["video", "video/mp4", "mp4 m4v"],
-  ["video", "video/quicktime", "mov qt"],
-  ["video", "video/ogg", "ogg ogv"],
-  ["video", "video/x-matroska", "mkv"],
-  ["video", "video/3gpp", "3gp 3gpp"],
+  ["video", "video/webm", "webm", "webm"],
+  ["video", "video/mp4", "mp4 m4v", "mp4"],
+  ["video", "video/quicktime", "mov qt", "mov"],
+  ["video", "video/ogg", "ogg ogv", "ogg"],
+  ["video", "video/x-matroska", "mkv", "matroska"],
+  ["video", "video/3gpp", "3gp 3gpp", "3gp"],
   ["audio", "audio/mpeg", "mp3"],
   ["audio", "audio/wav", "wav wave"],
   ["audio", "audio/flac", "flac"],
@@ -26,7 +26,7 @@ for (const [kind, mime, extensions] of [
   ["audio", "audio/x-matroska", "mka"],
 ]) {
   for (const extension of extensions.split(" ")) {
-    MEDIA_FORMATS.set(`.${extension}`, { kind, mime });
+    MEDIA_FORMATS.set(`.${extension}`, { kind, mime, muxer });
   }
 }
 

@@ -132,10 +132,10 @@ async function checkMedia(target, expectedVersion) {
   // lstat checks the entry itself, not the destination of a symbolic link.
   const entry = await fs.lstat(target, { bigint: true });
   if (!entry.isFile()) {
-    throw new Error("Only regular files can be deleted.");
+    throw new Error("Only regular files are supported.");
   }
   if (!expectedVersion || version(entry) !== expectedVersion) {
-    throw new Error("This file changed. Review the updated media before deleting it.");
+    throw new Error("This file changed. Review the updated media before continuing.");
   }
   return entry;
 }

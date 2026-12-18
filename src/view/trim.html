@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; media-src file:; base-uri 'none'; form-action 'none'"
+    />
+    <title>Trim video</title>
+    <link rel="stylesheet" href="../css/trim.css" />
+    <script defer src="../js/trim-editor.js"></script>
+  </head>
+  <body>
+    <video controls preload="auto"></video>
+    <main>
+      <fieldset disabled aria-label="Trim video">
+        <div class="row">
+          <button id="mark-start" title="Set start at playhead (I)">Set start <kbd>I</kbd></button>
+          <span>Keep <strong id="length"></strong></span>
+          <button id="mark-end" title="Set end at playhead (O)">Set end <kbd>O</kbd></button>
+        </div>
+        <div id="timeline">
+          <div id="track"><div id="selection"></div><div id="playhead"></div></div>
+          <input id="start" aria-label="Start" type="range" min="0" step="any" value="0" />
+          <input id="end" aria-label="End" type="range" min="0" step="any" value="100" />
+        </div>
+        <div class="row times">
+          <output id="start-time" for="start"></output>
+          <span id="position"></span>
+          <output id="end-time" for="end"></output>
+        </div>
+        <div class="row actions">
+          <button id="preview">Preview clip</button>
+          <button id="reset">Reset</button>
+          <button id="save">Save copy...</button>
+        </div>
+      </fieldset>
+      <div id="status" role="status">Finding keyframes...</div>
+    </main>
+  </body>
+</html>

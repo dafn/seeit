@@ -1,0 +1,142 @@
+:root {
+  color-scheme: dark;
+  --accent: #7cdecc;
+  background: #101316;
+  color: #edf0f3;
+  font: 14px system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+body {
+  display: grid;
+  grid-template-rows: minmax(130px, 1fr) auto;
+  height: 100vh;
+  margin: 0;
+}
+
+video {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+
+main {
+  background: #21252b;
+  padding: 16px 22px;
+}
+
+fieldset {
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+button {
+  padding: 8px 14px;
+  border: none;
+  border-radius: 6px;
+  font: inherit;
+  font-weight: 600;
+  background: #363d46;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+button:enabled:hover {
+  filter: brightness(1.18);
+}
+
+kbd {
+  margin-left: 4px;
+  color: #bcc6d1;
+}
+
+strong, output {
+  color: var(--accent);
+}
+
+#timeline {
+  position: relative;
+  margin: 10px 0 5px;
+  height: 28px;
+}
+
+#track, #selection, #playhead, input {
+  position: absolute;
+}
+
+#track {
+  inset: 8px 8px;
+  background: #48515d;
+}
+
+#selection {
+  inset: 0;
+  background: #408a81;
+}
+
+#playhead {
+  background: white;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+}
+
+input {
+  appearance: none;
+  background: transparent;
+  pointer-events: none;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+
+input::-webkit-slider-thumb {
+  appearance: none;
+  pointer-events: auto;
+  cursor: ew-resize;
+  width: 16px;
+  height: 28px;
+  border-radius: 5px;
+  border: 1px solid #21252b;
+  background: var(--accent);
+}
+
+input:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid white;
+}
+
+.actions {
+  margin: 18px 0 10px;
+}
+
+#save {
+  margin-left: auto;
+  color: #101316;
+  background: var(--accent);
+}
+
+#status {
+  font-size: 13px;
+  color: #bcc6d1;
+  overflow-wrap: anywhere;
+  max-height: 4em;
+  overflow: auto;
+}
+
+#status.error {
+  color: #ffb4ab;
+}

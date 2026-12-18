@@ -37,6 +37,33 @@ When opening a file directly, seeit checks common file signatures, so it
 can recognize many files with a missing or incorrect extension. It does not
 read the contents of every file during folder indexing.
 
+## Trimming a video
+
+Press **T** on a loaded video to open a separate trim window. The viewer
+pauses while you edit and resumes when you close the window if it was playing.
+
+1. Drag the two handles to select the part to keep, or seek in the player
+   and press **I** to set the start and **O** to set the end.
+2. Choose **Preview clip** to play the selection. **Reset** restores the
+   full range.
+3. Choose **Save copy** and pick a new filename with the original extension.
+   The original and any other existing files are never overwritten.
+
+seeit copies the encoded video and audio without re-encoding or resizing.
+Viewer zoom, rotation and mute settings do not affect the saved clip.
+The start snaps back to the preceding keyframe, shown in the editor. If
+there's only one keyframe, you can shorten the end only. The final duration
+may differ slightly from the preview because packets are copied whole.
+Container metadata may change. Trimming requires a recognized video extension
+and streams that FFmpeg can copy into that container.
+
+FFmpeg is bundled; no separate installation is needed. For development and
+packaging, keep pnpm's optional dependencies enabled. The platform packages
+are listed explicitly so electron-builder includes the native executable
+outside the app archive. The bundled [FFmpeg](https://ffmpeg.org/) builds
+are GPL-3.0-or-later; the platform package includes `LICENSE` and
+`BUILDINFO.json` with build and source details.
+
 ## Browsing and sorting
 
 Use **Left / Right** or the mouse **Back / Forward** buttons to browse the

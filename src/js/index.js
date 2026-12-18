@@ -584,6 +584,22 @@ async function togglePlayback(player) {
   }
 }
 
+async function openTrim() {
+  if (repeatTimer || !current?.ready || current.kind !== "video") return;
+  const { file, element } = current;
+  const playing = !element.paused;
+  element.pause();
+  try {
+    await win.openTrim(file.name, file.version, element.duration, element.currentTime, element.muted);
+  } catch (error) {
+    notify(`Cannot open the trimmer: ${error.message}`);
+  } finally {
+    if (playing && current?.element === element && current.ready && element.paused) {
+      await togglePlayback(element);
+    }
+  }
+}
+
 document.ondragover = (e) => e.preventDefault();
 document.ondrop = (e) => e.preventDefault();
 window.addEventListener("resize", () => current?.transform?.resize());
@@ -631,6 +647,9 @@ document.onkeydown = (e) => {
     e.preventDefault();
   }
   switch (e.code) {
+    case "KeyT":
+      if (plainPress) return openTrim();
+      return;
     case "Space":
     case "KeyM":
       if (!plainPress || !current?.ready || current.kind === "image") return;

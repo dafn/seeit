@@ -24,6 +24,8 @@ contextBridge.exposeInMainWorld("seeit", {
   minimize: () => ipcRenderer.send("minimize-viewer"),
   toggleMaximize: () => ipcRenderer.send("toggle-maximize"),
   inspectMedia: (name) => ipcRenderer.invoke("inspect-media", name),
+  openTrim: (name, version, duration, position, muted) =>
+    ipcRenderer.invoke("open-trim", name, version, duration, position, muted),
   listMedia: (changes) => ipcRenderer.invoke("list-media", changes),
   onFolderChanged: (callback) => subscribe("folder-changed", callback),
   showSortMenu: (order, direct) => ipcRenderer.invoke("show-sort-menu", order, direct),

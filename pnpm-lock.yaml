@@ -1,8 +1,24 @@
 lockfileVersion: 5.4
 
 specifiers:
+  '@seankit/ffmpeg': 9.0.2
+  '@seankit/ffmpeg-darwin-arm64': 9.0.2
+  '@seankit/ffmpeg-darwin-x64': 9.0.2
+  '@seankit/ffmpeg-linux-arm64': 9.0.2
+  '@seankit/ffmpeg-linux-x64': 9.0.2
+  '@seankit/ffmpeg-win32-x64': 9.0.2
   electron: ^45.2.3
   electron-builder: ^26.18.0
+
+dependencies:
+  '@seankit/ffmpeg': 9.0.2
+
+optionalDependencies:
+  '@seankit/ffmpeg-darwin-arm64': 9.0.2
+  '@seankit/ffmpeg-darwin-x64': 9.0.2
+  '@seankit/ffmpeg-linux-arm64': 9.0.2
+  '@seankit/ffmpeg-linux-x64': 9.0.2
+  '@seankit/ffmpeg-win32-x64': 9.0.2
 
 devDependencies:
   electron: 45.2.3
@@ -186,6 +202,57 @@ packages:
       tslib: 2.9.1
       webcrypto-core: 1.9.2
     dev: true
+
+  /@seankit/ffmpeg-darwin-arm64/9.0.2:
+    resolution: {integrity: sha512-PhoVSG3pUti6ZlCcftQjfnrqkIt8TIfjuvj7N3yrTe0HucA7K/tEVGfRfDdnQ+YsiekvKdpfh2a3/9bepuCcvw==}
+    cpu: [arm64]
+    os: [darwin]
+    requiresBuild: true
+    dev: false
+    optional: true
+
+  /@seankit/ffmpeg-darwin-x64/9.0.2:
+    resolution: {integrity: sha512-8iBwGbha0ewEF7dtWyrjXmi/V+PiR2srVLA57C0N+hsRhkk1+lA7quVW8cdemHOjp3clgICJS/r0+NToK1B3Ow==}
+    cpu: [x64]
+    os: [darwin]
+    requiresBuild: true
+    dev: false
+    optional: true
+
+  /@seankit/ffmpeg-linux-arm64/9.0.2:
+    resolution: {integrity: sha512-NoYYc+lLCrs7w7Ii6Vh2QTRGzwmp6iqjtcxJnEdTs1eKwt+uwS9yNQ0KqRApnCfIqWY7kOtKH51T3Xr0DlEA2g==}
+    cpu: [arm64]
+    os: [linux]
+    requiresBuild: true
+    dev: false
+    optional: true
+
+  /@seankit/ffmpeg-linux-x64/9.0.2:
+    resolution: {integrity: sha512-aNMGg6wt+Fj4KMZfIGbUe0EzJlBq1kD8JZdt4OaqFfEL/s7N93Dnsir+gwOkgjw108EhLbRtW5IxaOSeXJDssQ==}
+    cpu: [x64]
+    os: [linux]
+    requiresBuild: true
+    dev: false
+    optional: true
+
+  /@seankit/ffmpeg-win32-x64/9.0.2:
+    resolution: {integrity: sha512-ZmG0sLKb3Zh011cb/3JUfejLuXF9RLUEPOQzw1Uj6EzOOaIxNdzIvGZlS0C5Szn2c/kQFiM+riFJnqKbgSbeFg==}
+    cpu: [x64, arm64]
+    os: [win32]
+    requiresBuild: true
+    dev: false
+    optional: true
+
+  /@seankit/ffmpeg/9.0.2:
+    resolution: {integrity: sha512-SFkbbyysScrnr7bPZa2T3P52m4caoi20oN9yKwySz2QMSD6B5xPHzEVhb5FPvtOAdci2NJ8rp/GeGNs5cuqcXw==}
+    engines: {node: '>=18'}
+    optionalDependencies:
+      '@seankit/ffmpeg-darwin-arm64': 9.0.2
+      '@seankit/ffmpeg-darwin-x64': 9.0.2
+      '@seankit/ffmpeg-linux-arm64': 9.0.2
+      '@seankit/ffmpeg-linux-x64': 9.0.2
+      '@seankit/ffmpeg-win32-x64': 9.0.2
+    dev: false
 
   /@sindresorhus/is/4.6.0:
     resolution: {integrity: sha512-t09vSN3MdfsyCHoFcTRCH/iUtG7OJ0CsjzB8cjAmKc/va/kIgeDI/TxsigdncE/4be734m0cvIYwNaV4i2XqAw==}
